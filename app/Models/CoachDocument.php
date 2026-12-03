@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CoachDocument extends Model
 {
-    protected $fillable = ['name', 'path'];
+    protected $fillable = ['name', 'path', 'type', 'label'];
 
     public function coachProfile(): BelongsTo
     {

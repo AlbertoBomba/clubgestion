@@ -83,6 +83,7 @@ class CoachProfilesTest extends TestCase
         $this->team = $this->team($this->school);
         $this->otherTeam = $this->team($this->otherSchool);
         (require database_path('migrations/2026_12_03_000002_add_season_id_to_coach_profiles_table.php'))->up();
+        (require database_path('migrations/2026_12_03_000003_add_type_and_label_to_coach_documents_table.php'))->up();
         $this->actingAs($this->admin);
     }
 
@@ -127,7 +128,9 @@ class CoachProfilesTest extends TestCase
             ->assertSee('href="'.route('coaches.create').'"', false);
         $this->get(route('coaches.create'))->assertOk()->assertSee('Nuevo entrenador');
         $this->get(route('coaches.edit', $coach->id))->assertOk()
-            ->assertSee('Ficha del entrenador')->assertSee('Datos personales');
+            ->assertSee('Ficha del entrenador')->assertSee('Datos personales')
+            ->assertSee('Foto selfie del entrenador')->assertSee('Firma del entrenador')
+            ->assertSee(route('coaches.files', [$coach->id, 'signature']));
         $this->assertSame($this->school->id, $coach->sports_school_id);
         $this->assertSame($this->team->season_id, $coach->season_id);
         $this->assertTrue($coach->teams()->whereKey($this->team->id)->exists());
@@ -157,6 +160,28 @@ class CoachProfilesTest extends TestCase
         $this->assertSame(0, $coach->documents()->count());
     }
 
+    public function test_file_sections_are_only_shown_after_creating_the_coach(): void
+    {
+        $form = Livewire::test(Form::class)
+            ->assertSee('Datos personales')
+            ->assertDontSee('Foto del Entrenador')
+            ->assertDontSee('coach-signature', false)
+            ->assertDontSee('coach-document-type', false)
+            ->assertDontSee('coach-documents', false);
+
+        $form->set('name', 'Ana')->set('surname', 'Pérez')
+            ->call('save')->assertHasNoErrors();
+
+        $coach = CoachProfile::firstOrFail();
+        $form->assertRedirect(route('coaches.edit', $coach->id));
+        Livewire::test(Form::class, ['coachId' => $coach->id])
+            ->assertSee('Foto del Entrenador')
+            ->assertSee('coach-signature', false)
+            ->assertSee('coach-document-type', false)
+            ->assertSee('DNI Frontal')->assertSee('DNI Trasero')
+            ->assertSee('coach-documents', false);
+    }
+
     public function test_cross_club_links_and_access_are_rejected(): void
     {
         $foreignUser = $this->user($this->otherSchool, 'coach');
@@ -174,11 +199,78 @@ class CoachProfilesTest extends TestCase
         $document = $foreign->documents()->create(['name' => 'privado.pdf', 'path' => 'documents/private.pdf']);
         Storage::disk('coach-files')->put($document->path, 'private');
         $this->get(route('coaches.files', [$foreign->id, 'photo']))->assertNotFound();
+        $this->get(route('coaches.files', [$foreign->id, 'signature']))->assertNotFound();
         $this->get(route('coaches.files', [$foreign->id, 'document', $document->id]))->assertNotFound();
+        $this->get(route('coaches.files', [$foreign->id, 'document-preview', $document->id]))->assertNotFound();
         $this->get(route('coaches.edit', $foreign->id))->assertNotFound();
         $this->assertThrows(fn () => Livewire::test(Form::class, ['coachId' => $foreign->id]), ModelNotFoundException::class);
         $this->assertThrows(fn () => Livewire::test(Index::class)->call('deleteCoach', $foreign->id), ModelNotFoundException::class);
         $this->assertNull($foreign->fresh()->deleted_at);
+    }
+
+    public function test_document_metadata_migration_preserves_existing_documents(): void
+    {
+        $migration = require database_path('migrations/2026_12_03_000003_add_type_and_label_to_coach_documents_table.php');
+        $migration->down();
+        $coach = CoachProfile::create(['sports_school_id' => $this->school->id, 'name' => 'Ana', 'surname' => 'Pérez']);
+        $legacy = $coach->documents()->create(['name' => 'anterior.pdf', 'path' => 'documents/anterior.pdf']);
+        $migration->up();
+
+        $this->assertDatabaseHas('coach_documents', [
+            'id' => $legacy->id, 'name' => 'anterior.pdf', 'path' => 'documents/anterior.pdf',
+            'type' => null, 'label' => null,
+        ]);
+        Livewire::test(Form::class, ['coachId' => $coach->id])->assertSee('anterior.pdf');
+    }
+
+    public function test_identity_documents_are_uploaded_and_displayed_privately_without_losing_existing_documents(): void
+    {
+        $coach = CoachProfile::create(['sports_school_id' => $this->school->id, 'name' => 'Ana', 'surname' => 'Pérez']);
+        $legacy = $coach->documents()->create(['name' => 'licencia.pdf', 'path' => 'documents/licencia.pdf']);
+        Storage::disk('coach-files')->put($legacy->path, 'old document');
+
+        $form = Livewire::test(Form::class, ['coachId' => $coach->id]);
+        $form->set('documentType', 'dni_frontal')
+            ->set('document', UploadedFile::fake()->image('frontal.jpg'))
+            ->call('save')->assertHasErrors(['document'])
+            ->call('uploadDocument')->assertHasNoErrors();
+        $form->set('documentType', 'dni_trasero')
+            ->set('document', UploadedFile::fake()->image('trasero.png'))
+            ->call('uploadDocument')->assertHasNoErrors();
+        $form->set('documentType', 'otros')->set('documentLabel', 'Licencia')
+            ->set('document', UploadedFile::fake()->create('nueva.pdf', 5, 'application/pdf'))
+            ->call('uploadDocument')->assertHasNoErrors()
+            ->assertSee('DNI Frontal')->assertSee('DNI Trasero')->assertSee('Licencia')->assertSee('licencia.pdf');
+
+        $front = $coach->documents()->where('type', 'dni_frontal')->firstOrFail();
+        $back = $coach->documents()->where('type', 'dni_trasero')->firstOrFail();
+        $this->assertSame('DNI Frontal', $front->label);
+        $this->assertSame('DNI Trasero', $back->label);
+        $this->assertSame(4, $coach->documents()->count());
+        Storage::disk('coach-files')->assertExists([$front->path, $back->path, $legacy->path]);
+        $this->get(route('coaches.files', [$coach->id, 'document-preview', $front->id]))->assertOk()
+            ->assertHeader('cache-control', 'no-store, private');
+        $this->get(route('coaches.files', [$coach->id, 'document-preview', $legacy->id]))->assertNotFound();
+
+        $form->call('deleteDocument', $front->id);
+        Storage::disk('coach-files')->assertMissing($front->path);
+        Storage::disk('coach-files')->assertExists([$back->path, $legacy->path]);
+    }
+
+    public function test_typed_documents_validate_type_description_and_identity_image(): void
+    {
+        $coach = CoachProfile::create(['sports_school_id' => $this->school->id, 'name' => 'Ana', 'surname' => 'Pérez']);
+        Livewire::test(Form::class, ['coachId' => $coach->id])
+            ->set('documentType', 'dni_frontal')
+            ->set('document', UploadedFile::fake()->create('dni.pdf', 5, 'application/pdf'))
+            ->call('uploadDocument')->assertHasErrors(['document'])
+            ->set('documentType', 'otros')
+            ->set('document', UploadedFile::fake()->create('licencia.pdf', 5, 'application/pdf'))
+            ->call('uploadDocument')->assertHasErrors(['documentLabel'])
+            ->set('documentType', 'invalid')
+            ->set('document', UploadedFile::fake()->image('foto.jpg'))
+            ->call('uploadDocument')->assertHasErrors(['documentType']);
+        $this->assertSame(0, $coach->documents()->count());
     }
 
     public function test_new_coaches_use_latest_current_season_and_reject_other_seasons(): void

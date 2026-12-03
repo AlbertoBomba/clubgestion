@@ -261,7 +261,7 @@ Route::middleware([
             Route::get('/coaches/{coach}/edit', fn (int $coach) => view('coaches.form', ['coachId' => $coach]))
                 ->whereNumber('coach')->name('coaches.edit');
             Route::get('/coaches/{coach}/files/{kind}/{document?}', [App\Http\Controllers\CoachFileController::class, 'show'])
-                ->whereNumber('coach')->whereIn('kind', ['photo', 'signature', 'document'])
+                ->whereNumber('coach')->whereIn('kind', ['photo', 'signature', 'document', 'document-preview'])
                 ->whereNumber('document')->name('coaches.files');
         });
 

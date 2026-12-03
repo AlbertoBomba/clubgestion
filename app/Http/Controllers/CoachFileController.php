@@ -14,9 +14,15 @@ class CoachFileController extends Controller
         $profile = CoachProfile::where('sports_school_id', auth()->user()->sports_school_id)->findOrFail($coach);
         $disk = Storage::disk('coach-files');
 
-        if ($kind === 'document' && $document !== null) {
+        if (in_array($kind, ['document', 'document-preview'], true) && $document !== null) {
             $file = $profile->documents()->findOrFail($document);
             abort_unless($disk->exists($file->path), 404);
+
+            if ($kind === 'document-preview') {
+                abort_unless(in_array($disk->mimeType($file->path), ['image/jpeg', 'image/png'], true), 404);
+
+                return $disk->response($file->path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+            }
 
             return $disk->download($file->path, $file->name, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
         }

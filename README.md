@@ -23,14 +23,25 @@ son independientes de las asignaciones de usuarios existentes en los equipos:
 no conceden acceso ni modifican dichas asignaciones. Los administradores master
 necesitan tener un club asignado o suplantar a un administrador del club.
 
-Aplicar las migraciones `2026_12_03_000001_create_coach_profiles_tables` y
-`2026_12_03_000002_add_season_id_to_coach_profiles_table`, en ese orden. La segunda
+Aplicar las migraciones `2026_12_03_000001_create_coach_profiles_tables`,
+`2026_12_03_000002_add_season_id_to_coach_profiles_table` y
+`2026_12_03_000003_add_type_and_label_to_coach_documents_table`, en ese orden. La segunda
 asigna a las fichas existentes la temporada en curso de su club, o las deja sin
-temporada cuando no existe ninguna. Los archivos
+temporada cuando no existe ninguna. La tercera permite identificar los nuevos
+documentos sin modificar los ya guardados. En el alta se ocultan los apartados de
+foto, firma y documentos; aparecen al editar la ficha una vez guardada.
+Tras guardar una ficha se pueden subir
+por separado el DNI frontal y trasero (con cámara o recorte), la ficha médica,
+una autorización u otros documentos; la foto selfie también permite recortarse.
+El editor de recorte utiliza Cropper.js desde el mismo CDN que la ficha del jugador;
+la cámara requiere HTTPS o localhost y permiso del navegador.
+La firma se muestra en la ficha y puede descargarse o sustituirse. Los archivos
 se guardan en `storage/app/private/coach-files` y solo se sirven a administradores
 autorizados del mismo club; incluir el directorio en las copias de seguridad y no
 exponerlo en la web. Las imágenes y firmas admiten hasta 2 MB; los documentos,
-PDF/JPG/PNG de hasta 10 MB, con un máximo de 10 por envío. Ajustar los límites de
+individuales hasta 5 MB (DNI en JPG/PNG, los demás también en PDF). La subida
+múltiple existente admite PDF/JPG/PNG de hasta 10 MB y 10 archivos por envío.
+Ajustar los límites de
 PHP y del servidor a esos tamaños. Al eliminar una ficha se conserva mediante
 borrado lógico junto con sus archivos y asignaciones.
 

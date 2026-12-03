@@ -55,6 +55,18 @@ class Form extends Component
 
     public array $documents = [];
 
+    public string $documentType = '';
+
+    public string $documentLabel = '';
+
+    public $document;
+
+    public function updatedDocumentType(): void
+    {
+        $this->reset('document', 'documentLabel');
+        $this->resetValidation(['document', 'documentLabel']);
+    }
+
     public function mount(?int $coachId = null): void
     {
         Gate::authorize('manage-coach-profiles');
@@ -106,6 +118,11 @@ class Form extends Component
     public function save()
     {
         Gate::authorize('manage-coach-profiles');
+        if ($this->document) {
+            $this->addError('document', 'Pulsa «Subir Documento» antes de guardar la ficha.');
+
+            return;
+        }
         $coach = $this->coachId === null ? null : $this->coach();
         $season = $this->resolveSeason($coach);
         $data = $this->validate($this->rulesForSeason($season?->id));
@@ -174,6 +191,46 @@ class Form extends Component
         Storage::disk('coach-files')->delete($document->path);
         $document->delete();
         session()->flash('message', 'Documento eliminado.');
+    }
+
+    public function uploadDocument(): void
+    {
+        Gate::authorize('manage-coach-profiles');
+        $coach = $this->coach();
+        $labels = [
+            'dni_frontal' => 'DNI Frontal',
+            'dni_trasero' => 'DNI Trasero',
+            'ficha_medica' => 'Ficha Médica',
+            'autorizacion' => 'Autorización',
+            'otros' => 'Otros documentos',
+        ];
+        $this->validate([
+            'documentType' => ['required', Rule::in(array_keys($labels))],
+            'documentLabel' => 'required_if:documentType,otros|nullable|string|max:255',
+            'document' => in_array($this->documentType, ['dni_frontal', 'dni_trasero'], true)
+                ? 'required|file|mimes:jpg,jpeg,png|max:5120'
+                : 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
+        ]);
+
+        $path = $this->document->store('documents', 'coach-files');
+        if ($path === false) {
+            throw new \RuntimeException('No se pudo guardar el documento del entrenador.');
+        }
+
+        try {
+            $coach->documents()->create([
+                'name' => mb_substr($this->document->getClientOriginalName(), 0, 255),
+                'path' => $path,
+                'type' => $this->documentType,
+                'label' => $this->documentType === 'otros' ? $this->documentLabel : $labels[$this->documentType],
+            ]);
+        } catch (\Throwable $exception) {
+            Storage::disk('coach-files')->delete($path);
+            throw $exception;
+        }
+
+        $this->reset('document', 'documentType', 'documentLabel');
+        session()->flash('message', 'Documento subido exitosamente.');
     }
 
     public function deleteFile(string $kind): void
