@@ -159,7 +159,7 @@ Route::middleware([
             return redirect()->route('referee.dashboard');
         }
         return view('dashboard');
-    })->name('dashboard');
+    })->middleware(App\Http\Middleware\EnsureBackAccess::class)->name('dashboard');
 
     // Rutas del Back 1 - Solo para usuario Master
     Route::middleware([EnsureMasterRole::class])->group(function () {
@@ -254,7 +254,17 @@ Route::middleware([
     Route::post('/leave-impersonation', [ImpersonateController::class, 'leaveImpersonation'])->name('leave-impersonation');
 
     // Rutas del Back 2 - Para usuarios de escuela
-    Route::middleware([EnsureSchoolUser::class])->group(function () {
+    Route::middleware([App\Http\Middleware\EnsureBackAccess::class, EnsureSchoolUser::class])->group(function () {
+        Route::middleware('can:manage-coach-profiles')->group(function () {
+            Route::get('/coaches', fn () => view('coaches.index'))->name('coaches.index');
+            Route::get('/coaches/create', fn () => view('coaches.form'))->name('coaches.create');
+            Route::get('/coaches/{coach}/edit', fn (int $coach) => view('coaches.form', ['coachId' => $coach]))
+                ->whereNumber('coach')->name('coaches.edit');
+            Route::get('/coaches/{coach}/files/{kind}/{document?}', [App\Http\Controllers\CoachFileController::class, 'show'])
+                ->whereNumber('coach')->whereIn('kind', ['photo', 'signature', 'document'])
+                ->whereNumber('document')->name('coaches.files');
+        });
+
         // Gestión de Usuarios
         Route::get('/my-school-users', function () {
             return view('school-users.index');
@@ -295,17 +305,19 @@ Route::middleware([
         })->name('seasons.edit');
 
         // Gestión de Jugadores
-        Route::get('/players', function () {
-            return view('players.index');
-        })->name('players.index');
+        Route::middleware('can:manage-players')->group(function () {
+            Route::get('/players', function () {
+                return view('players.index');
+            })->name('players.index');
 
-        Route::get('/players/create', function () {
-            return view('players.create');
-        })->name('players.create');
+            Route::get('/players/create', function () {
+                return view('players.create');
+            })->name('players.create');
 
-        Route::get('/players/{player}/edit', function (Player $player) {
-            return view('players.edit', compact('player'));
-        })->name('players.edit');
+            Route::get('/players/{player}/edit', function (Player $player) {
+                return view('players.edit', compact('player'));
+            })->name('players.edit');
+        });
 
         // Gestión de Equipos
         Route::get('/teams', function () {
@@ -314,7 +326,7 @@ Route::middleware([
 
         Route::get('/teams/{team}/edit', function (Team $team) {
             return view('teams.edit', compact('team'));
-        })->name('teams.edit');
+        })->middleware('can:manage-players')->name('teams.edit');
 
         // Gestión de Pagos de Matrículas
         Route::get('/payments-teams', function () {

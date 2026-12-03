@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Models\SportsSchool;
 use App\Models\User;
+use App\Http\Middleware\EnsureBackAccess;
+use App\Http\Middleware\EnsureSchoolUser;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -11,6 +13,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -29,6 +32,13 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('moderate-club-stories', fn (User $user) => $user->is_active
             && $user->sports_school_id !== null && $user->hasAnyRole(['master', 'school_admin']));
+
+        Gate::define('manage-coach-profiles', fn (User $user) => $user->is_active
+            && $user->sports_school_id !== null && $user->hasAnyRole(['master', 'school_admin']));
+
+        Gate::define('manage-players', fn (User $user) => $user->hasAnyRole(['master', 'school_admin']));
+
+        Livewire::addPersistentMiddleware([EnsureBackAccess::class, EnsureSchoolUser::class]);
 
         RateLimiter::for('story-submissions', fn (Request $request) => [
             Limit::perMinute(3)->by('story-minute:'.$request->ip()),

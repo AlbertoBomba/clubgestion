@@ -30,6 +30,12 @@ return [
 
     'disks' => [
 
+        'coach-files' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/coach-files'),
+            'throw' => true,
+        ],
+
         'story-media' => [
             'driver' => 'local',
             'root' => storage_path('app/private/story-media'),

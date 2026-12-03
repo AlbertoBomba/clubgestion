@@ -9,6 +9,27 @@
 
 ## About Laravel
 
+### Fichas de entrenadores
+
+Los administradores activos del club pueden gestionar fichas desde **Entrenadores**.
+Cada ficha permite guardar datos personales, un usuario opcional del mismo club,
+equipos por temporada, fotografía, firma y documentos. Los equipos de las fichas
+son independientes de las asignaciones de usuarios existentes en los equipos:
+no conceden acceso ni modifican dichas asignaciones. Los administradores master
+necesitan tener un club asignado o suplantar a un administrador del club.
+
+Aplicar la migración `2026_12_03_000001_create_coach_profiles_tables`. Los archivos
+se guardan en `storage/app/private/coach-files` y solo se sirven a administradores
+autorizados del mismo club; incluir el directorio en las copias de seguridad y no
+exponerlo en la web. Las imágenes y firmas admiten hasta 2 MB; los documentos,
+PDF/JPG/PNG de hasta 10 MB, con un máximo de 10 por envío. Ajustar los límites de
+PHP y del servidor a esos tamaños. Al eliminar una ficha se conserva mediante
+borrado lógico junto con sus archivos y asignaciones.
+
+El rol de entrenador no da acceso al panel administrativo. La gestión de jugadores
+queda reservada a administradores de escuela y usuarios master; un usuario que
+tenga además uno de esos roles conserva sus permisos administrativos.
+
 ### Traslado de jugadores desde equipos
 
 La previsualización de cartas de pago al mover un jugador desde un equipo solo

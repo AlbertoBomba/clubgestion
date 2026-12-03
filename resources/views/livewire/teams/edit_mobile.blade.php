@@ -262,7 +262,7 @@
                     <p class="text-xs font-bold text-gray-400">No hay jugadores asignados a este equipo.</p>
                 </div>
             @else
-                <div class="space-y-3">
+                <div class="max-h-[70vh] space-y-3 overflow-y-auto overscroll-contain pr-1">
                     @foreach($teamPlayers as $player)
                         <article class="bg-white-pure rounded-3xl p-4 shadow-sm border border-gray-100 space-y-3">
                             

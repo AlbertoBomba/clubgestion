@@ -75,6 +75,11 @@ class Team extends Model
         return $this->belongsToMany(User::class, 'teams_coaches')->withTimestamps();
     }
 
+    public function coachProfiles()
+    {
+        return $this->belongsToMany(CoachProfile::class, 'coach_profile_team')->withTimestamps();
+    }
+
     /**
      * Jugadores del equipo
      */

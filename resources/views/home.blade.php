@@ -199,6 +199,7 @@
                         <a href="{{route('exito')}}" class="text-sm font-semibold text-slate-600 hover:text-emerald-600 transition">Casos Éxito</a>
                         <a href="#torneos" class="text-sm font-semibold text-slate-600 hover:text-emerald-600 transition">Torneos</a>
                         <a href="#web-club" class="text-sm font-semibold text-slate-600 hover:text-emerald-600 transition">Web para Clubes</a>
+                        {{-- <a href="https://deportes.vaed.es/" class="text-sm font-semibold text-slate-600 hover:text-emerald-600 transition" target="_blank" rel="noopener">Tienda de Deportes</a> --}}
                         
                         {{-- <a href="#contacto" class="text-sm font-semibold text-slate-600 hover:text-emerald-600 transition">Contacto</a> --}}
                     </nav>

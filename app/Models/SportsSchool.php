@@ -111,6 +111,11 @@ class SportsSchool extends Model
         return $this->hasMany(User::class)->where('role', 'coach');
     }
 
+    public function coachProfiles()
+    {
+        return $this->hasMany(CoachProfile::class);
+    }
+
     /**
      * Obtener estudiantes de la escuela
      */

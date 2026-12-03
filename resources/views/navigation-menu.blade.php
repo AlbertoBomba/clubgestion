@@ -413,7 +413,7 @@
                     </a>
                 @endif
 
-                @if(auth()->user()->hasAnyRole(['school_admin', 'coach']))
+                @can('manage-players')
                     <a href="{{ route('players.index') }}" class="sidebar-link block pl-3 pr-4 py-2 text-base font-medium {{ request()->routeIs('players.*') ? 'active text-white-pure' : 'text-titanium' }}">
                         <div class="flex items-center">
                             <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -422,7 +422,7 @@
                             Jugadores
                         </div>
                     </a>
-                @endif
+                @endcan
 
                 @if(auth()->user()->hasAnyRole(['school_admin', 'coach']))
                     <a href="{{ route('teams.index') }}" class="sidebar-link block pl-3 pr-4 py-2 text-base font-medium {{ request()->routeIs('teams.*') ? 'active text-white-pure' : 'text-titanium' }}">
@@ -434,6 +434,12 @@
                         </div>
                     </a>
                 @endif
+
+                @can('manage-coach-profiles')
+                    <a href="{{ route('coaches.index') }}" class="sidebar-link block pl-3 pr-4 py-2 text-base font-medium {{ request()->routeIs('coaches.*') ? 'active text-white-pure' : 'text-titanium' }}">
+                        <div class="flex items-center"><span class="w-5 mr-3 text-center">●</span>Entrenadores</div>
+                    </a>
+                @endcan
 
                 @if(auth()->user()->hasRole('school_admin'))
                 <a href="{{ route('payments-teams.index') }}" class="sidebar-link block pl-3 pr-4 py-2 text-base font-medium {{ request()->routeIs('payments-teams.*') ? 'active text-white-pure' : 'text-titanium' }}">
@@ -709,6 +715,7 @@
                         @endif
                         
 
+                        @can('manage-players')
                         <a href="{{ route('players.index') }}" 
                            @click="sidebarOpen = false"
                            class="flex items-center px-4 py-2 text-sm text-titanium hover:bg-primary/5 rounded-lg transition-colors duration-200 {{ request()->routeIs('players.*') ? 'bg-primary/10 text-primary font-semibold' : '' }}">
@@ -717,6 +724,7 @@
                             </svg>
                             Jugadores
                         </a>
+                        @endcan
 
                         <a href="{{ route('teams.index') }}" 
                            @click="sidebarOpen = false"
@@ -726,6 +734,13 @@
                             </svg>
                             Equipos
                         </a>
+
+                        @can('manage-coach-profiles')
+                            <a href="{{ route('coaches.index') }}" @click="sidebarOpen = false"
+                               class="flex items-center px-4 py-2 text-sm text-titanium hover:bg-primary/5 rounded-lg {{ request()->routeIs('coaches.*') ? 'bg-primary/10 text-primary font-semibold' : '' }}">
+                                <span class="w-4 mr-3 text-center">●</span>Entrenadores
+                            </a>
+                        @endcan
 
                         {{-- @if(auth()->user()->hasRole('school_admin'))
                         <a href="{{ route('training-fields.index') }}" 

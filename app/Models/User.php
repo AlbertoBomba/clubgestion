@@ -147,6 +147,11 @@ class User extends Authenticatable
         return $this->belongsToMany(Team::class, 'teams_coaches')->withTimestamps();
     }
 
+    public function coachProfiles()
+    {
+        return $this->hasMany(CoachProfile::class);
+    }
+
     /**
      * Ejercicios favoritos del usuario
      */
