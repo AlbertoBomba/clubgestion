@@ -14,7 +14,7 @@ class CoachProfile extends Model
     use BelongsToSportsSchool, SoftDeletes;
 
     protected $fillable = [
-        'sports_school_id', 'user_id', 'name', 'surname', 'dni', 'birth_date',
+        'sports_school_id', 'season_id', 'user_id', 'name', 'surname', 'dni', 'birth_date',
         'email', 'phone', 'address', 'town', 'province', 'zip', 'observations',
         'photo', 'signature', 'active',
     ];
@@ -29,6 +29,11 @@ class CoachProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function season(): BelongsTo
+    {
+        return $this->belongsTo(Season::class)->withTrashed();
     }
 
     public function teams(): BelongsToMany

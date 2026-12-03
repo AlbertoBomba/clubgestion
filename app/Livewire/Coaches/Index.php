@@ -36,6 +36,7 @@ class Index extends Component
     {
         Gate::authorize('manage-coach-profiles');
         $coaches = CoachProfile::where('sports_school_id', auth()->user()->sports_school_id)
+            ->with('season')
             ->when($this->search, function ($query) {
                 $query->where(function ($query) {
                     $query->where('name', 'like', '%'.$this->search.'%')

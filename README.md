@@ -13,12 +13,20 @@
 
 Los administradores activos del club pueden gestionar fichas desde **Entrenadores**.
 Cada ficha permite guardar datos personales, un usuario opcional del mismo club,
-equipos por temporada, fotografía, firma y documentos. Los equipos de las fichas
+equipos por temporada, fotografía, firma y documentos. Al crearla se asigna
+automáticamente la temporada en curso del club; si hay varias se utiliza la creada
+más recientemente. Si no hay ninguna, la ficha queda sin temporada ni equipos
+y se le asignará la temporada en curso al guardarla posteriormente. Solo se pueden
+asignar equipos de la temporada de la ficha. Las asignaciones anteriores de otras
+temporadas se conservan y se muestran por separado. Los equipos de las fichas
 son independientes de las asignaciones de usuarios existentes en los equipos:
 no conceden acceso ni modifican dichas asignaciones. Los administradores master
 necesitan tener un club asignado o suplantar a un administrador del club.
 
-Aplicar la migración `2026_12_03_000001_create_coach_profiles_tables`. Los archivos
+Aplicar las migraciones `2026_12_03_000001_create_coach_profiles_tables` y
+`2026_12_03_000002_add_season_id_to_coach_profiles_table`, en ese orden. La segunda
+asigna a las fichas existentes la temporada en curso de su club, o las deja sin
+temporada cuando no existe ninguna. Los archivos
 se guardan en `storage/app/private/coach-files` y solo se sirven a administradores
 autorizados del mismo club; incluir el directorio en las copias de seguridad y no
 exponerlo en la web. Las imágenes y firmas admiten hasta 2 MB; los documentos,

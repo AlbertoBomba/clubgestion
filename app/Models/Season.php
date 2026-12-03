@@ -75,6 +75,11 @@ class Season extends Model
         return $this->hasMany(Team::class);
     }
 
+    public function coachProfiles()
+    {
+        return $this->hasMany(CoachProfile::class);
+    }
+
     public function memberTypes()
     {
         return $this->hasMany(MemberType::class);

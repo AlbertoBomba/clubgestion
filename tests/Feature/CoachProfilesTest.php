@@ -58,6 +58,7 @@ class CoachProfilesTest extends TestCase
             '2025_11_25_114450_create_permission_tables.php',
             '2026_02_11_000001_add_domain_to_sports_schools_table.php',
             '2025_11_28_184436_create_seasons_table.php',
+            '2025_11_29_205629_add_start_end_dates_to_seasons_table.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
@@ -81,6 +82,7 @@ class CoachProfilesTest extends TestCase
         $this->admin = $this->user($this->school, 'school_admin');
         $this->team = $this->team($this->school);
         $this->otherTeam = $this->team($this->otherSchool);
+        (require database_path('migrations/2026_12_03_000002_add_season_id_to_coach_profiles_table.php'))->up();
         $this->actingAs($this->admin);
     }
 
@@ -102,6 +104,7 @@ class CoachProfilesTest extends TestCase
     {
         $season = Season::withoutGlobalScopes()->create([
             'sports_school_id' => $school->id, 'season' => '2026/27', 'from_year' => 2026, 'to_year' => 2027,
+            'start_date' => now()->subMonth()->toDateString(), 'end_date' => now()->addMonth()->toDateString(),
         ]);
 
         return Team::create(['team' => 'Equipo', 'season_id' => $season->id]);
@@ -120,10 +123,13 @@ class CoachProfilesTest extends TestCase
 
         $coach = CoachProfile::firstOrFail();
         $document = $coach->documents()->firstOrFail();
-        $this->get(route('coaches.index'))->assertOk()->assertSee('Ana');
-        $this->get(route('coaches.create'))->assertOk();
-        $this->get(route('coaches.edit', $coach->id))->assertOk()->assertSee('Datos personales');
+        $this->get(route('coaches.index'))->assertOk()->assertSee('Ana')->assertSee('Nuevo entrenador')
+            ->assertSee('href="'.route('coaches.create').'"', false);
+        $this->get(route('coaches.create'))->assertOk()->assertSee('Nuevo entrenador');
+        $this->get(route('coaches.edit', $coach->id))->assertOk()
+            ->assertSee('Ficha del entrenador')->assertSee('Datos personales');
         $this->assertSame($this->school->id, $coach->sports_school_id);
+        $this->assertSame($this->team->season_id, $coach->season_id);
         $this->assertTrue($coach->teams()->whereKey($this->team->id)->exists());
         Storage::disk('coach-files')->assertExists([$coach->photo, $coach->signature, $document->path]);
         $this->get(route('coaches.files', [$coach->id, 'document', $document->id]))->assertOk()
@@ -173,6 +179,77 @@ class CoachProfilesTest extends TestCase
         $this->assertThrows(fn () => Livewire::test(Form::class, ['coachId' => $foreign->id]), ModelNotFoundException::class);
         $this->assertThrows(fn () => Livewire::test(Index::class)->call('deleteCoach', $foreign->id), ModelNotFoundException::class);
         $this->assertNull($foreign->fresh()->deleted_at);
+    }
+
+    public function test_new_coaches_use_latest_current_season_and_reject_other_seasons(): void
+    {
+        $oldSeasonTeam = $this->team;
+        $oldSeasonTeam->season->forceFill(['season' => 'Anterior', 'created_at' => now()->subDay()])->save();
+        $latestTeam = $this->team($this->school);
+        $latestTeam->season->forceFill(['season' => 'Actual', 'created_at' => now()->subHour()])->save();
+        $this->team($this->school)->season->forceFill(['created_at' => now()->subDays(2)])->save();
+
+        Livewire::test(Form::class)
+            ->assertSee('Actual')->assertDontSee('Anterior')
+            ->set('name', 'Ana')->set('surname', 'Pérez')
+            ->set('team_ids', [(string) $oldSeasonTeam->id])
+            ->call('save')->assertHasErrors(['team_ids.0']);
+
+        Livewire::test(Form::class)
+            ->set('name', 'Ana')->set('surname', 'Pérez')
+            ->set('team_ids', [(string) $latestTeam->id])
+            ->call('save')->assertHasNoErrors();
+        $coach = CoachProfile::firstOrFail();
+        $this->assertSame($latestTeam->season_id, $coach->season_id);
+        $this->assertTrue($coach->teams()->whereKey($latestTeam->id)->exists());
+
+        $latestTeam->season->update(['end_date' => now()->subDay()->toDateString()]);
+        Livewire::test(Form::class, ['coachId' => $coach->id])
+            ->set('team_ids', [(string) $oldSeasonTeam->id])
+            ->call('save')->assertHasErrors(['team_ids.0']);
+        $this->assertSame($latestTeam->season_id, $coach->fresh()->season_id);
+    }
+
+    public function test_without_a_current_season_profile_is_unassigned_and_can_later_be_assigned(): void
+    {
+        $this->team->season->update(['end_date' => now()->subDay()->toDateString()]);
+        Livewire::test(Form::class)
+            ->assertSee('Sin temporada en curso')
+            ->set('name', 'Ana')->set('surname', 'Pérez')
+            ->set('team_ids', [(string) $this->team->id])
+            ->call('save')->assertHasErrors(['team_ids.0'])
+            ->set('team_ids', [])->call('save')->assertHasNoErrors();
+
+        $coach = CoachProfile::firstOrFail();
+        $this->assertNull($coach->season_id);
+        $newTeam = $this->team($this->school);
+        Livewire::test(Form::class, ['coachId' => $coach->id])
+            ->set('team_ids', [(string) $newTeam->id])->call('save')->assertHasNoErrors();
+        $this->assertSame($newTeam->season_id, $coach->fresh()->season_id);
+    }
+
+    public function test_migration_backfills_current_season_without_removing_earlier_teams(): void
+    {
+        $migration = require database_path('migrations/2026_12_03_000002_add_season_id_to_coach_profiles_table.php');
+        $migration->down();
+        $oldTeam = $this->team;
+        $oldTeam->season->forceFill(['created_at' => now()->subDay()])->save();
+        $latestTeam = $this->team($this->school);
+        Season::withoutGlobalScopes()->findOrFail($this->otherTeam->season_id)
+            ->update(['end_date' => now()->subDay()->toDateString()]);
+        $coach = CoachProfile::create(['sports_school_id' => $this->school->id, 'name' => 'Ana', 'surname' => 'Pérez']);
+        $coach->teams()->attach($oldTeam->id);
+        $other = CoachProfile::withoutGlobalScopes()->create([
+            'sports_school_id' => $this->otherSchool->id, 'name' => 'Otro', 'surname' => 'Club',
+        ]);
+        $migration->up();
+
+        $this->assertSame($latestTeam->season_id, $coach->fresh()->season_id);
+        $this->assertNull(CoachProfile::withoutGlobalScopes()->findOrFail($other->id)->season_id);
+        Livewire::test(Form::class, ['coachId' => $coach->id])
+            ->assertSee('Asignaciones anteriores de otras temporadas')
+            ->call('save')->assertHasNoErrors();
+        $this->assertDatabaseHas('coach_profile_team', ['coach_profile_id' => $coach->id, 'team_id' => $oldTeam->id]);
     }
 
     public function test_deleting_profile_does_not_change_legacy_assignments(): void

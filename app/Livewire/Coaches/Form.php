@@ -3,6 +3,7 @@
 namespace App\Livewire\Coaches;
 
 use App\Models\CoachProfile;
+use App\Models\Season;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -65,12 +66,14 @@ class Form extends Component
             }
             $this->birth_date = $coach->birth_date?->format('Y-m-d') ?? '';
             $this->active = $coach->active;
-            $this->team_ids = $coach->teams()->whereHas('season', fn ($q) => $q->where('sports_school_id', $coach->sports_school_id))
+            $season = $this->resolveSeason($coach);
+            $this->team_ids = $coach->teams()->where('teams.season_id', $season?->id)
+                ->whereHas('season', fn ($q) => $q->where('sports_school_id', $coach->sports_school_id))
                 ->pluck('teams.id')->map(fn ($id) => (string) $id)->all();
         }
     }
 
-    protected function rules(): array
+    private function rulesForSeason(?int $seasonId): array
     {
         $schoolId = auth()->user()->sports_school_id;
 
@@ -91,6 +94,7 @@ class Form extends Component
             'team_ids' => 'array',
             'team_ids.*' => ['distinct', Rule::exists('teams', 'id')->where(fn ($query) => $query
                 ->whereNull('deleted_at')
+                ->where('season_id', $seasonId)
                 ->whereIn('season_id', DB::table('seasons')->where('sports_school_id', $schoolId)->whereNull('deleted_at')->select('id')))],
             'photo' => 'nullable|image|max:2048',
             'signature' => 'nullable|image|max:2048',
@@ -103,18 +107,20 @@ class Form extends Component
     {
         Gate::authorize('manage-coach-profiles');
         $coach = $this->coachId === null ? null : $this->coach();
-        $data = $this->validate();
+        $season = $this->resolveSeason($coach);
+        $data = $this->validate($this->rulesForSeason($season?->id));
         $disk = Storage::disk('coach-files');
         $uploaded = [];
         $replaced = [];
 
         try {
-            DB::transaction(function () use (&$coach, $data, &$uploaded, &$replaced) {
+            DB::transaction(function () use (&$coach, $data, $season, &$uploaded, &$replaced) {
                 $values = collect($data)->only([
                     'name', 'surname', 'dni', 'birth_date', 'email', 'phone', 'address',
                     'town', 'province', 'zip', 'observations', 'user_id', 'active',
                 ])->map(fn ($value) => $value === '' ? null : $value)->all();
                 $values['sports_school_id'] = auth()->user()->sports_school_id;
+                $values['season_id'] = $season?->id;
                 foreach (['photo', 'signature'] as $field) {
                     if ($this->$field) {
                         $path = $this->$field->store($field, 'coach-files');
@@ -131,6 +137,7 @@ class Form extends Component
                     $coach = CoachProfile::create($values);
                 }
                 $currentTeamIds = $coach->teams()
+                    ->where('teams.season_id', $season?->id)
                     ->whereHas('season', fn ($query) => $query->where('sports_school_id', $values['sports_school_id']))
                     ->pluck('teams.id')->all();
                 $coach->teams()->detach(array_diff($currentTeamIds, $data['team_ids']));
@@ -186,15 +193,34 @@ class Form extends Component
         return CoachProfile::where('sports_school_id', auth()->user()->sports_school_id)->findOrFail($this->coachId);
     }
 
+    private function resolveSeason(?CoachProfile $coach): ?Season
+    {
+        $schoolId = auth()->user()->sports_school_id;
+        if ($coach && $coach->season_id !== null) {
+            return Season::withTrashed()->where('sports_school_id', $schoolId)->findOrFail($coach->season_id);
+        }
+
+        return Season::where('sports_school_id', $schoolId)->current()
+            ->orderByDesc('created_at')->orderByDesc('id')->first();
+    }
+
     public function render(): \Illuminate\View\View
     {
         Gate::authorize('manage-coach-profiles');
         $schoolId = auth()->user()->sports_school_id;
         $coach = $this->coachId === null ? null : $this->coach()->load('documents');
-        $teams = Team::whereHas('season', fn ($query) => $query->where('sports_school_id', $schoolId))
+        $season = $this->resolveSeason($coach);
+        $teams = Team::where('season_id', $season?->id)
+            ->whereHas('season', fn ($query) => $query->where('sports_school_id', $schoolId))
             ->with('season')->orderBy('team')->get();
+        $otherTeams = $coach
+            ? $coach->teams()->whereNotIn('teams.id', $teams->pluck('id'))
+                ->whereHas('season', fn ($query) => $query->withTrashed()->where('sports_school_id', $schoolId))
+                ->with(['season' => fn ($query) => $query->withTrashed()])
+                ->orderBy('team')->get()
+            : collect();
         $users = User::where('sports_school_id', $schoolId)->orderBy('name')->get();
 
-        return view('livewire.coaches.form', compact('coach', 'teams', 'users'));
+        return view('livewire.coaches.form', compact('coach', 'season', 'teams', 'otherTeams', 'users'));
     }
 }
