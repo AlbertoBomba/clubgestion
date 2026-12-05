@@ -6,16 +6,21 @@ use App\Http\Middleware\EnsureBackAccess;
 use App\Http\Middleware\EnsureSchoolUser;
 use App\Livewire\Coaches\Form;
 use App\Livewire\Coaches\Index;
+use App\Livewire\WebClubs\CoachRegistration;
+use App\Mail\CoachRegistrationConfirmation;
+use App\Models\CoachDocument;
 use App\Models\CoachProfile;
 use App\Models\Season;
 use App\Models\SportsSchool;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\TenantService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -59,6 +64,7 @@ class CoachProfilesTest extends TestCase
             '2026_02_11_000001_add_domain_to_sports_schools_table.php',
             '2025_11_28_184436_create_seasons_table.php',
             '2025_11_29_205629_add_start_end_dates_to_seasons_table.php',
+            '2026_07_08_084631_add_inscription_dates_to_seasons_table.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
@@ -158,6 +164,179 @@ class CoachProfilesTest extends TestCase
         Storage::disk('coach-files')->assertMissing([$document->path, $coach->signature]);
         $this->assertNull($coach->fresh()->signature);
         $this->assertSame(0, $coach->documents()->count());
+    }
+
+    private function publicCoachData(): array
+    {
+        $signature = UploadedFile::fake()->image('firma.png');
+
+        return [
+            'name' => 'Ana', 'surname' => 'Pérez', 'dni' => '12345678a',
+            'birth_date' => '1990-05-10', 'email' => 'coach@example.test',
+            'phone' => '600123456', 'address' => 'Calle del Club 1',
+            'town' => 'Localidad', 'province' => 'Provincia', 'zip' => '45001',
+            'docFront' => UploadedFile::fake()->image('anverso.jpg'),
+            'docBack' => UploadedFile::fake()->image('reverso.png'),
+            'signature' => 'data:image/png;base64,'.base64_encode(file_get_contents($signature->getPathname())),
+        ];
+    }
+
+    private function preparePublicCoachRegistration(): void
+    {
+        auth()->logout();
+        $this->team->season->forceFill([
+            'inscription_start_at' => today()->subDay(), 'inscription_end_at' => today()->addDay(),
+        ])->save();
+        app(TenantService::class)->setCurrentSchool($this->school);
+        Mail::fake();
+    }
+
+    public function test_public_coach_registration_wizard_saves_private_files_without_creating_a_user(): void
+    {
+        $this->preparePublicCoachRegistration();
+        $usersBefore = User::count();
+        $this->get('http://club-a.vaed.es/panel-player-school')->assertOk()
+            ->assertSee('Alta entrenador')->assertSee('/inscripcion-entrenador');
+        $this->get('http://club-a.vaed.es/inscripcion-entrenador')->assertOk()
+            ->assertSee('Inscripción de entrenador')->assertSee('Foto anverso')->assertSee('Foto reverso');
+
+        $form = Livewire::test(CoachRegistration::class)
+            ->set($this->publicCoachData())
+            ->call('nextStep')->assertHasNoErrors()->assertSet('step', 2)->assertSee('Contacto')
+            ->call('nextStep')->assertHasNoErrors()->assertSet('step', 3)->assertSee('Foto selfie del entrenador')
+            ->set('photo', UploadedFile::fake()->image('selfie.jpg'))
+            ->set('observations', 'Entrenadora')
+            ->call('nextStep')->assertHasNoErrors()->assertSet('step', 4)->assertSee('Firma de inscripción')
+            ->call('submit')->assertHasNoErrors()->assertSet('done', true);
+
+        $coach = CoachProfile::firstOrFail();
+        $this->assertSame($this->school->id, $coach->sports_school_id);
+        $this->assertSame($this->team->season_id, $coach->season_id);
+        $this->assertSame('12345678A', $coach->dni);
+        $this->assertNull($coach->user_id);
+        $this->assertSame($usersBefore, User::count());
+        $this->assertSame(0, $coach->teams()->count());
+        $this->assertSame(2, $coach->documents()->count());
+        $paths = [$coach->photo, $coach->signature, ...$coach->documents()->pluck('path')->all()];
+        Storage::disk('coach-files')->assertExists($paths);
+        foreach ($paths as $path) {
+            $this->assertFalse(Storage::disk('public')->exists($path));
+        }
+        Mail::assertSent(CoachRegistrationConfirmation::class, fn ($mail) => $mail->hasTo('coach@example.test')
+            && $mail->coach->id === $coach->id && $mail->school->id === $this->school->id);
+        $this->assertStringContainsString('Alta de entrenador confirmada', (new CoachRegistrationConfirmation(
+            $coach, $this->school, $coach->season
+        ))->render());
+        $form->call('submit')->assertHasNoErrors();
+        $this->assertSame(1, CoachProfile::count());
+        Mail::assertSentCount(1);
+
+        $this->actingAs($this->admin);
+        Livewire::test(Form::class, ['coachId' => $coach->id])
+            ->assertSee('DNI Frontal')->assertSee('DNI Trasero')->assertSee('Firma del entrenador');
+        $this->get(route('coaches.files', [$coach->id, 'signature']))->assertOk()
+            ->assertHeader('cache-control', 'no-store, private');
+    }
+
+    public function test_public_coach_registration_requires_both_dni_sides_contact_and_valid_signature(): void
+    {
+        $this->preparePublicCoachRegistration();
+        $form = Livewire::test(CoachRegistration::class)
+            ->call('nextStep')->assertSet('step', 1)
+            ->assertHasErrors(['name', 'surname', 'dni', 'birth_date', 'docFront', 'docBack'])
+            ->set($this->publicCoachData())
+            ->set('signature', null)->set('email', '')
+            ->call('submit')->assertHasErrors(['signature', 'email'])
+            ->set('email', 'coach@example.test')
+            ->set('signature', 'data:image/png;base64,'.base64_encode('not an image'))
+            ->call('submit')->assertHasErrors(['signature'])
+            ->set('docFront', UploadedFile::fake()->create('script.txt', 1, 'text/plain'))
+            ->set('docBack', UploadedFile::fake()->create('huge.pdf', 5121, 'application/pdf'))
+            ->call('submit')->assertHasErrors(['docFront', 'docBack']);
+        $this->assertSame(0, CoachProfile::count());
+        $this->assertSame([], Storage::disk('coach-files')->allFiles());
+        Mail::assertNothingSent();
+    }
+
+    public function test_public_coach_registration_rechecks_the_club_and_open_period(): void
+    {
+        $this->preparePublicCoachRegistration();
+        $form = Livewire::test(CoachRegistration::class)->set($this->publicCoachData());
+        $this->team->season->forceFill(['inscription_end_at' => today()->subDay()])->save();
+        $form->call('submit')->assertHasErrors(['registration']);
+        $this->assertSame(0, CoachProfile::count());
+        Livewire::test(CoachRegistration::class)->assertNotFound();
+
+        $this->team->season->forceFill(['inscription_end_at' => today()->addDay()])->save();
+        app(TenantService::class)->setCurrentSchool($this->otherSchool);
+        $form->call('submit')->assertNotFound();
+        $this->assertSame(0, CoachProfile::withoutGlobalScopes()->count());
+    }
+
+    public function test_public_coach_registration_rejects_duplicate_dni_only_within_the_same_club_and_season(): void
+    {
+        $this->preparePublicCoachRegistration();
+        CoachProfile::create([
+            'sports_school_id' => $this->otherSchool->id, 'season_id' => $this->otherTeam->season_id,
+            'name' => 'Otro', 'surname' => 'Club', 'dni' => '12345678A',
+        ]);
+        Livewire::test(CoachRegistration::class)->set($this->publicCoachData())
+            ->call('submit')->assertHasNoErrors()->assertSet('done', true);
+        Livewire::test(CoachRegistration::class)->set($this->publicCoachData())
+            ->call('submit')->assertHasErrors(['dni'])->assertSet('done', false);
+        $this->assertSame(2, CoachProfile::count());
+        Mail::assertSentCount(1);
+    }
+
+    public function test_public_coach_registration_removes_uploaded_files_if_saving_documents_fails(): void
+    {
+        $this->preparePublicCoachRegistration();
+        $form = Livewire::test(CoachRegistration::class)->set($this->publicCoachData())
+            ->set('photo', UploadedFile::fake()->image('selfie.jpg'));
+        CoachDocument::creating(function () {
+            throw new \RuntimeException('Document persistence failed.');
+        });
+        try {
+            $this->assertThrows(fn () => $form->call('submit'), \RuntimeException::class);
+        } finally {
+            CoachDocument::flushEventListeners();
+        }
+
+        $this->assertSame(0, CoachProfile::count());
+        $this->assertSame([], Storage::disk('coach-files')->allFiles());
+        Mail::assertNothingSent();
+    }
+
+    public function test_public_coach_registration_uses_the_domain_even_when_logged_into_another_club(): void
+    {
+        $this->preparePublicCoachRegistration();
+        $this->actingAs($this->user($this->otherSchool, 'school_admin'));
+        Livewire::test(CoachRegistration::class)->set($this->publicCoachData())
+            ->call('submit')->assertHasNoErrors()->assertSet('done', true);
+
+        $coach = CoachProfile::withoutGlobalScope('sports_school')->firstOrFail();
+        $this->assertSame($this->school->id, $coach->sports_school_id);
+        $this->assertSame($this->team->season_id, $coach->season_id);
+        $this->assertNull($coach->user_id);
+        Mail::assertSent(CoachRegistrationConfirmation::class, fn ($mail) => $mail->season->id === $this->team->season_id);
+    }
+
+    public function test_public_coach_registration_reports_mail_failure_without_losing_the_saved_profile(): void
+    {
+        $this->preparePublicCoachRegistration();
+        $pending = \Mockery::mock(\Illuminate\Mail\PendingMail::class);
+        $pending->shouldReceive('send')->once()
+            ->andThrow(new \Symfony\Component\Mailer\Exception\TransportException('Test SMTP failure.'));
+        $mailer = \Mockery::mock(\Illuminate\Contracts\Mail\Mailer::class);
+        $mailer->shouldReceive('to')->once()->andReturn($pending);
+        Mail::shouldReceive('mailer')->andReturn($mailer);
+
+        Livewire::test(CoachRegistration::class)->set($this->publicCoachData())
+            ->call('submit')->assertHasNoErrors()->assertSet('done', true)
+            ->assertSee('no se ha podido enviar el correo');
+        $coach = CoachProfile::firstOrFail();
+        $this->assertSame(2, $coach->documents()->count());
+        Storage::disk('coach-files')->assertExists($coach->signature);
     }
 
     public function test_file_sections_are_only_shown_after_creating_the_coach(): void

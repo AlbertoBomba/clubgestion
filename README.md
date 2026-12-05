@@ -49,6 +49,27 @@ El rol de entrenador no da acceso al panel administrativo. La gestión de jugado
 queda reservada a administradores de escuela y usuarios master; un usuario que
 tenga además uno de esos roles conserva sus permisos administrativos.
 
+### Alta pública de entrenadores
+
+La tarjeta **Alta entrenador** de `/panel-player-school` abre
+`/inscripcion-entrenador`. Utiliza el diseño y los cuatro pasos de `/inscripcion`:
+datos personales y DNI, contacto, foto/observaciones, y confirmación con firma.
+El anverso y reverso del DNI/NIE son obligatorios (JPG/PNG/PDF, hasta 5 MB por
+archivo); la foto selfie es opcional (JPG/PNG, hasta 2 MB). La firma es obligatoria.
+
+El club se obtiene del dominio y la ficha se vincula a su temporada con
+inscripciones abiertas más reciente. No se admiten altas fuera de ese periodo ni
+duplicados del mismo DNI en el mismo club y temporada. La asignación de equipos
+la realiza el administrador; el alta no crea usuarios ni acceso al back.
+Los archivos se guardan en el disco privado `coach-files` y quedan disponibles
+en la ficha del entrenador, junto a los documentos añadidos desde el back.
+Se envía un correo con la configuración del club; si falla el envío, se informa
+de que el alta está guardada y no debe repetirse.
+
+Esta funcionalidad no añade migraciones: requiere las tres migraciones de
+entrenadores indicadas arriba y los periodos de inscripción de las temporadas.
+Tras desplegar las vistas nuevas, recompilar los estilos con `npm run build`.
+
 ### Traslado de jugadores desde equipos
 
 La previsualización de cartas de pago al mover un jugador desde un equipo solo

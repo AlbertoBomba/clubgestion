@@ -16,7 +16,7 @@
                 </div>
                 
                 <!-- Grid de Cards -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8 lg:gap-12">
                     
                     <!-- CARD 1: INSCRIPCIÓN (Tema Fuego / Naranja) -->
                     <div class="group relative bg-white rounded-3xl overflow-hidden border border-slate-200/80 hover:border-orange-500/50 transition-all duration-500 shadow-xl shadow-slate-200/60 hover:shadow-2xl hover:shadow-orange-500/15 hover:-translate-y-1 flex flex-col">
@@ -90,6 +90,26 @@
                         </div>
                     </div>
 
+                    <div class="group relative bg-white rounded-3xl overflow-hidden border border-slate-200/80 hover:border-violet-500/50 transition-all duration-500 shadow-xl shadow-slate-200/60 hover:shadow-2xl hover:shadow-violet-500/15 hover:-translate-y-1 flex flex-col">
+                        <div class="relative h-56 overflow-hidden">
+                            <img src="{{ asset('images/public/fitness-rugby-coach-with-clipboard-teamwork-training-competition-workout-wellness-male-trainer-group-with-healthy-lifestyle-sports-practice-exercise-support-plan.jpg') }}" alt="Alta de entrenador" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700 ease-out">
+                            <div class="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-transparent"></div>
+                        </div>
+                        <div class="p-8 flex-grow flex flex-col relative z-10 -mt-8">
+                            <div class="w-16 h-16 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-violet-500/30 mb-6 border-4 border-white transform -rotate-3 group-hover:rotate-0 transition-transform">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                            </div>
+                            <h3 class="text-3xl font-black text-slate-900 uppercase tracking-wide mb-3">Alta de <br><span class="text-violet-600">Entrenador</span></h3>
+                            <p class="text-slate-600 leading-relaxed mb-8 font-medium">Rellena tu ficha de entrenador. Introduce tus datos personales, adjunta tu DNI y firma el alta para formar parte del club esta temporada.</p>
+                            <a href="{{ route('webclubs.coach.registration') }}" class="mt-auto block w-full relative overflow-hidden rounded-xl group/btn shadow-md shadow-violet-600/20">
+                                <div class="absolute inset-0 bg-gradient-to-r from-violet-600 to-indigo-600 transition-transform duration-300 group-hover/btn:scale-105"></div>
+                                <div class="relative flex items-center justify-center gap-2 py-4 px-6 text-white font-black uppercase tracking-widest text-lg">
+                                    <span>Alta entrenador</span>
+                                    <svg class="w-6 h-6 group-hover/btn:translate-x-2 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>

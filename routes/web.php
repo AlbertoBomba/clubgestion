@@ -10,6 +10,7 @@ use App\Livewire\WebClubs\Home as WebClubsHome;
 use App\Livewire\WebClubs\About as WebClubsAbout;
 use App\Livewire\WebClubs\Contact as WebClubsContact;
 use App\Livewire\WebClubs\PlayerRegistration as WebClubsPlayerRegistration;
+use App\Livewire\WebClubs\CoachRegistration as WebClubsCoachRegistration;
 use App\Livewire\WebClubs\Tournaments as WebClubsTournaments;
 use App\Livewire\WebClubs\TournamentDetail as WebClubsTournamentDetail;
 use App\Livewire\WebClubs\TeamLogin as WebClubsTeamLogin;
@@ -121,6 +122,7 @@ Route::match(['get', 'post'], '/express-pay/redsys/notify', [PaymentTestControll
 Route::get('/panel-player-school', WebClubsPanelPlayerSchool::class)->name('webclubs.panel-player-school');
     //inscription
     Route::get('/inscripcion', WebClubsPlayerRegistration::class)->name('webclubs.registration');
+    Route::get('/inscripcion-entrenador', WebClubsCoachRegistration::class)->name('webclubs.coach.registration');
     Route::get('/search-pay', WebClubsPanelSearchPay::class)->name('webclubs.payment');
     Route::get('/search-pay/ok', [PaymentSearchController::class, 'paymentOk'])->name('webclubs.payment.ok');
     Route::get('/search-pay/ko', [PaymentSearchController::class, 'paymentKo'])->name('webclubs.payment.ko');
